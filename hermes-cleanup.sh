@@ -1,20 +1,20 @@
 #!/usr/bin/env bash
 #
-# hermes-cleanup.sh — поиск и удаление остатков Nous Research Hermes Agent на macOS.
+# hermes-cleanup.sh — find and remove leftovers of Nous Research Hermes Agent on macOS.
 #
-# Сценарий: сначала выполняется поиск, найденные пути выводятся на экран,
-# и только после подтверждения (y) что-либо удаляется.
+# Workflow: scan first, print every path that was found, and delete only after
+# the user confirms with "y".
 #
-# Использование:
-#   ./hermes-cleanup.sh                 # найти, показать, спросить и удалить
-#   ./hermes-cleanup.sh --dry-run       # только найти и показать
-#   ./hermes-cleanup.sh --yes           # удалить без подтверждения
-#   ./hermes-cleanup.sh --aggressive    # также удалить общие/необязательные остатки
-#   ./hermes-cleanup.sh --deep          # дополнительный глубокий поиск (только информация)
+# Usage:
+#   ./hermes-cleanup.sh                 # scan, show, ask, and clean
+#   ./hermes-cleanup.sh --dry-run       # scan and show only
+#   ./hermes-cleanup.sh --yes           # delete without confirmation
+#   ./hermes-cleanup.sh --aggressive    # also remove shared/optional leftovers
+#   ./hermes-cleanup.sh --deep          # extra deep scan (informational only)
 #   ./hermes-cleanup.sh --help
 #
-# Скрипт не требует sudo и должен запускаться от вашего пользователя.
-# Системные пути (/Library/...) только показываются, но не удаляются.
+# The script does not require sudo and must run as your user.
+# System paths (/Library/...) are reported but never removed automatically.
 
 set -o pipefail
 
@@ -25,23 +25,23 @@ DEEP=0
 
 usage() {
     cat <<'EOF'
-Использование: hermes-cleanup.sh [опции]
+Usage: hermes-cleanup.sh [options]
 
-Опции:
-  -n, --dry-run      Только найти и показать остатки, ничего не удалять.
-  -y, --yes          Не спрашивать подтверждение (для автоматизации).
-  -a, --aggressive   Удалять также необязательные общие остатки:
-                     ~/.cache/uv, пустой ~/.local/bin, uv-lock-файлы в TMPDIR.
-      --deep         Дополнительный глубокий поиск по домашнему каталогу.
-                     Найденное в этом режиме только показывается и не удаляется.
-  -h, --help         Показать эту справку.
+Options:
+  -n, --dry-run      Find and print leftovers; change nothing.
+  -y, --yes          Do not ask for confirmation (for automation).
+  -a, --aggressive   Also remove optional shared leftovers:
+                     ~/.cache/uv, an empty ~/.local/bin, and uv lock files in TMPDIR.
+      --deep         Extra deep scan of the home directory.
+                     Results are shown only and are never deleted.
+  -h, --help         Show this help.
 
-По умолчанию скрипт:
-  1) ищет процессы, launchd-задания, файлы, shell-конфиги и записи Keychain;
-  2) выводит все найденные пути;
-  3) спрашивает разрешение и только потом удаляет основные остатки.
+By default the script:
+  1) scans processes, launchd jobs, files, shell configs, and Keychain entries;
+  2) prints every path it found;
+  3) asks for permission and only then removes the main leftovers.
 
-Примеры:
+Examples:
   ./hermes-cleanup.sh --dry-run
   ./hermes-cleanup.sh
   ./hermes-cleanup.sh --aggressive
@@ -56,7 +56,7 @@ while [ $# -gt 0 ]; do
         --deep)         DEEP=1 ;;
         -h|--help)      usage; exit 0 ;;
         *)
-            printf 'Неизвестный аргумент: %s\n\n' "$1" >&2
+            printf 'Unknown argument: %s\n\n' "$1" >&2
             usage >&2
             exit 2
             ;;
@@ -65,7 +65,7 @@ while [ $# -gt 0 ]; do
 done
 
 if [ "$(id -u)" -eq 0 ]; then
-    printf 'Не запускайте скрипт через sudo/root: он должен работать от вашего пользователя.\n' >&2
+    printf 'Do not run this script through sudo/root: it must run as your user.\n' >&2
     exit 1
 fi
 
@@ -178,14 +178,14 @@ human_size() {
 add_wrapper() {
     local path="$1"
     if [ -L "$path" ] && [ ! -e "$path" ]; then
-        add_main "$path" "битая ссылка на команду"
+        add_main "$path" "broken command symlink"
         return 0
     fi
     [ -f "$path" ] || return 0
     if grep -Eqi 'hermes_cli|hermes-agent|\.hermes' "$path" 2>/dev/null; then
-        add_main "$path" "обёртка команды"
+        add_main "$path" "command wrapper"
     else
-        add_note "Пропущен $path: содержимое не похоже на обёртку Hermes"
+        add_note "Skipped $path: content does not look like a Hermes wrapper"
     fi
 }
 
@@ -236,14 +236,14 @@ scan_launchd() {
 scan_paths() {
     local path base
 
-    # Верхний уровень домашнего каталога: ~/.hermes, ~/.hermes-clone-*, Hermes.app и т.п.
+    # Home directory top level: ~/.hermes, ~/.hermes-clone-*, Hermes.app, etc.
     while IFS= read -r -d '' path; do
         [ "$path" = "$SELF" ] && continue
-        add_main "$path" "в домашнем каталоге"
+        add_main "$path" "in the home directory"
     done < <(find "$HOME_DIR" -maxdepth 1 -mindepth 1 \
         \( -iname '*hermes*' -o -iname '*nousresearch*' \) -print0 2>/dev/null)
 
-    # Известные пути установки.
+    # Known installation paths.
     for path in \
         "$HOME_DIR/.hermes" \
         "$HOME_DIR/.local/state/hermes" \
@@ -262,10 +262,10 @@ scan_paths() {
         "$HOME_DIR/Library/HTTPStorages/com.nousresearch.hermes" \
         "$HOME_DIR/Library/Saved Application State/com.nousresearch.hermes.savedState" \
         "$HOME_DIR/Library/Containers/com.nousresearch.hermes"; do
-        add_main "$path" "известный путь Hermes"
+        add_main "$path" "known Hermes path"
     done
 
-    # Обёртки команд.
+    # Command wrappers.
     for path in \
         "$HOME_DIR/.local/bin/hermes" \
         "$HOME_DIR/.local/bin/hermes-acp" \
@@ -274,7 +274,7 @@ scan_paths() {
     done
 
     if [ "${HERMES_CLEANUP_NO_SYSTEM:-0}" != "1" ]; then
-        add_main "/Applications/Hermes.app" "известный путь Hermes"
+        add_main "/Applications/Hermes.app" "known Hermes path"
         for path in \
             "/usr/local/bin/hermes" \
             "/usr/local/bin/hermes-acp" \
@@ -283,8 +283,8 @@ scan_paths() {
         done
     fi
 
-    # Прямые потомки известных каталогов: ловит варианты имён, которые
-    # не перечислены выше, но лежат в стандартных местах macOS.
+    # Direct children of well-known directories: catches name variants that
+    # are not listed above but live in standard macOS locations.
     for base in \
         "$HOME_DIR/Library/Caches" \
         "$HOME_DIR/Library/Logs" \
@@ -305,37 +305,37 @@ scan_paths() {
         "$HOME_DIR/Applications"; do
         [ -d "$base" ] || continue
         while IFS= read -r -d '' path; do
-            add_main "$path" "найдено в $(display_path "$base")"
+            add_main "$path" "found in $(display_path "$base")"
         done < <(find "$base" -maxdepth 1 -mindepth 1 \
             \( -iname '*hermes*' -o -iname '*nousresearch*' \) -print0 2>/dev/null)
     done
 
     if [ "${HERMES_CLEANUP_NO_SYSTEM:-0}" != "1" ] && [ -d /Applications ]; then
         while IFS= read -r -d '' path; do
-            add_main "$path" "найдено в /Applications"
+            add_main "$path" "found in /Applications"
         done < <(find /Applications -maxdepth 1 -mindepth 1 \
             \( -iname '*hermes*' -o -iname '*nousresearch*' \) -print0 2>/dev/null)
     fi
 
-    # Временные файлы установщика.
+    # Temporary installer files.
     if [ -d "$TMP_ROOT" ]; then
         while IFS= read -r -d '' path; do
             [ "$path" = "$SELF" ] && continue
-            add_main "$path" "временный файл Hermes"
+            add_main "$path" "temporary Hermes file"
         done < <(find "$TMP_ROOT" -maxdepth 1 -mindepth 1 \
             \( -iname 'hermes*' -o -iname 'com.nousresearch.hermes*' \) -print0 2>/dev/null)
     fi
 
-    # Необязательные общие остатки: не удаляются без --aggressive.
+    # Optional shared leftovers: not removed without --aggressive.
     if [ -e "$HOME_DIR/.cache/uv" ]; then
-        add_opt "$HOME_DIR/.cache/uv" "общий кэш uv (может использоваться другими проектами)"
+        add_opt "$HOME_DIR/.cache/uv" "shared uv cache (may be used by other projects)"
     fi
     if [ -d "$HOME_DIR/.local/bin" ] && [ -z "$(ls -A "$HOME_DIR/.local/bin" 2>/dev/null)" ]; then
-        add_opt "$HOME_DIR/.local/bin" "пустой каталог, созданный установщиком"
+        add_opt "$HOME_DIR/.local/bin" "empty directory created by the installer"
     fi
     if [ -d "$TMP_ROOT" ]; then
         while IFS= read -r -d '' path; do
-            add_opt "$path" "общий lock-файл uv"
+            add_opt "$path" "shared uv lock file"
         done < <(find "$TMP_ROOT" -maxdepth 1 -mindepth 1 \
             \( -name 'uv-*.lock' -o -name 'uv-setuptools-*.lock' \) -print0 2>/dev/null)
     fi
@@ -382,7 +382,7 @@ scan_system() {
     for base in /Library/LaunchAgents /Library/LaunchDaemons /Library/PrivilegedHelperTools; do
         [ -d "$base" ] || continue
         while IFS= read -r -d '' path; do
-            add_system "$path" "системный уровень (нужен sudo)"
+            add_system "$path" "system level (sudo required)"
         done < <(find "$base" -maxdepth 1 -mindepth 1 \
             \( -iname '*hermes*' -o -iname '*nousresearch*' \) -print0 2>/dev/null)
     done
@@ -415,8 +415,8 @@ scan_deep() {
 }
 
 scan_all() {
-    # HERMES_CLEANUP_NO_SYSTEM=1 отключает всё, что может задеть реальную
-    # систему: процессы, launchd, /Library и Keychain. Используется тестами.
+    # HERMES_CLEANUP_NO_SYSTEM=1 disables everything that could touch the real
+    # system: processes, launchd, /Library, and Keychain. Used by tests.
     if [ "${HERMES_CLEANUP_NO_SYSTEM:-0}" != "1" ]; then
         scan_processes
         scan_launchd
@@ -428,10 +428,10 @@ scan_all() {
     scan_deep
 
     if [ -e "$HOME_DIR/.hermes" ] || [ -e "$HOME_DIR/.local/bin/hermes" ]; then
-        add_note "Похоже, Hermes ещё установлен (найден ~/.hermes или команда hermes). Скрипт удалит рабочую установку, а не только остатки."
+        add_note "Looks like Hermes is still installed (~/.hermes or the hermes command exists). The script will remove a working installation, not just leftovers."
     fi
     if [ -x /usr/bin/tccutil ]; then
-        add_note "TCC-разрешения не сканируются. При необходимости: tccutil reset All com.nousresearch.hermes"
+        add_note "TCC permissions are not scanned. If needed: tccutil reset All com.nousresearch.hermes"
     fi
 }
 
@@ -439,10 +439,10 @@ print_findings() {
     local i path note size kind line pid status label hit file lineno text service
     local main_count=$(( ${#MAIN_PATHS[@]} + ${#PROC_LINES[@]} + ${#JOB_LINES[@]} + ${#RC_HITS[@]} ))
 
-    printf '\n%sНайдено основных остатков:%s %d\n' "$BOLD" "$NC" "$main_count"
+    printf '\n%sMain leftovers found:%s %d\n' "$BOLD" "$NC" "$main_count"
 
     if [ ${#MAIN_PATHS[@]} -gt 0 ]; then
-        printf '\n%sФайлы и каталоги (будут удалены):%s\n' "$BOLD" "$NC"
+        printf '\n%sFiles and directories (will be removed):%s\n' "$BOLD" "$NC"
         i=0
         while [ "$i" -lt ${#MAIN_PATHS[@]} ]; do
             path="${MAIN_PATHS[$i]}"
@@ -455,14 +455,14 @@ print_findings() {
     fi
 
     if [ ${#PROC_LINES[@]} -gt 0 ]; then
-        printf '\n%sПроцессы (будут остановлены):%s\n' "$BOLD" "$NC"
+        printf '\n%sProcesses (will be stopped):%s\n' "$BOLD" "$NC"
         for line in "${PROC_LINES[@]}"; do
             printf '  PROC  %s\n' "$line"
         done
     fi
 
     if [ ${#JOB_LINES[@]} -gt 0 ]; then
-        printf '\n%slaunchd-задания (будут выгружены):%s\n' "$BOLD" "$NC"
+        printf '\n%slaunchd jobs (will be unloaded):%s\n' "$BOLD" "$NC"
         for line in "${JOB_LINES[@]}"; do
             pid="$(printf '%s' "$line" | cut -f1)"
             status="$(printf '%s' "$line" | cut -f2)"
@@ -472,7 +472,7 @@ print_findings() {
     fi
 
     if [ ${#RC_HITS[@]} -gt 0 ]; then
-        printf '\n%sShell-конфиги (строки будут удалены):%s\n' "$BOLD" "$NC"
+        printf '\n%sShell configs (lines will be removed):%s\n' "$BOLD" "$NC"
         for hit in "${RC_HITS[@]}"; do
             file="$(printf '%s' "$hit" | cut -f1)"
             lineno="$(printf '%s' "$hit" | cut -f2)"
@@ -482,21 +482,21 @@ print_findings() {
     fi
 
     if [ ${#KEYCHAIN_HITS[@]} -gt 0 ]; then
-        printf '\n%sKeychain (только информация, не удаляется автоматически):%s\n' "$BOLD" "$NC"
+        printf '\n%sKeychain (information only; not removed automatically):%s\n' "$BOLD" "$NC"
         for service in "${KEYCHAIN_HITS[@]}"; do
             printf '  KEY   %s\n' "$service"
         done
     fi
 
     if [ ${#SYSTEM_PATHS[@]} -gt 0 ]; then
-        printf '\n%sСистемные остатки (удалить вручную с sudo):%s\n' "$BOLD" "$NC"
+        printf '\n%sSystem-level leftovers (remove manually with sudo):%s\n' "$BOLD" "$NC"
         for path in "${SYSTEM_PATHS[@]}"; do
             printf '  SYS   %s\n' "$(display_path "$path")"
         done
     fi
 
     if [ ${#OPT_PATHS[@]} -gt 0 ]; then
-        printf '\n%sНеобязательные общие остатки (удаляются только с --aggressive):%s\n' "$BOLD" "$NC"
+        printf '\n%sOptional shared leftovers (removed only with --aggressive):%s\n' "$BOLD" "$NC"
         i=0
         while [ "$i" -lt ${#OPT_PATHS[@]} ]; do
             path="${OPT_PATHS[$i]}"
@@ -508,14 +508,14 @@ print_findings() {
     fi
 
     if [ ${#DEEP_HITS[@]} -gt 0 ]; then
-        printf '\n%sГлубокий поиск — только информация, не удаляется:%s\n' "$BOLD" "$NC"
+        printf '\n%sDeep scan — information only; not removed:%s\n' "$BOLD" "$NC"
         for path in "${DEEP_HITS[@]}"; do
             printf '  DEEP  %s\n' "$(display_path "$path")"
         done
     fi
 
     if [ ${#NOTES[@]} -gt 0 ]; then
-        printf '\n%sПримечания:%s\n' "$BOLD" "$NC"
+        printf '\n%sNotes:%s\n' "$BOLD" "$NC"
         for note in "${NOTES[@]}"; do
             printf '  • %s\n' "$note"
         done
@@ -531,13 +531,13 @@ safe_rm() {
         /usr/local/bin/hermes|/usr/local/bin/hermes-acp|/usr/local/bin/hermes-agent) ;;
         "$TMP_ROOT"/*) ;;
         *)
-            printf '  ⚠ пропускаю небезопасный путь: %s\n' "$path" >&2
+            printf '  ⚠ skipping unsafe path: %s\n' "$path" >&2
             return 1
             ;;
     esac
     [ "$path" != "$HOME_DIR" ] || return 1
     rm -rf -- "$path" 2>/dev/null || {
-        printf '  ⚠ не удалось удалить: %s\n' "$path" >&2
+        printf '  ⚠ failed to remove: %s\n' "$path" >&2
         return 1
     }
     return 0
@@ -551,14 +551,14 @@ process_is_hermes() {
 stop_processes() {
     local line pid i alive
     [ ${#PROC_LINES[@]} -gt 0 ] || return 0
-    printf '\n%sОстанавливаю процессы...%s\n' "$BOLD" "$NC"
+    printf '\n%sStopping processes...%s\n' "$BOLD" "$NC"
     for line in "${PROC_LINES[@]}"; do
         pid="${line%% *}"
         if process_is_hermes "$pid"; then
             kill -TERM "$pid" 2>/dev/null || true
             printf '  TERM  %s\n' "$pid"
         else
-            printf '  • PID %s уже не Hermes, пропускаю\n' "$pid"
+            printf '  • PID %s is no longer Hermes, skipping\n' "$pid"
         fi
     done
 
@@ -588,7 +588,7 @@ stop_processes() {
 remove_jobs() {
     local line label
     [ ${#JOB_LINES[@]} -gt 0 ] || return 0
-    printf '\n%sСнимаю launchd-задания...%s\n' "$BOLD" "$NC"
+    printf '\n%sUnloading launchd jobs...%s\n' "$BOLD" "$NC"
     for line in "${JOB_LINES[@]}"; do
         label="$(printf '%s' "$line" | cut -f3)"
         [ -n "$label" ] || continue
@@ -602,7 +602,7 @@ remove_jobs() {
 clean_paths() {
     local path i
     [ ${#MAIN_PATHS[@]} -gt 0 ] || return 0
-    printf '\n%sУдаляю файлы и каталоги...%s\n' "$BOLD" "$NC"
+    printf '\n%sRemoving files and directories...%s\n' "$BOLD" "$NC"
     i=0
     while [ "$i" -lt ${#MAIN_PATHS[@]} ]; do
         path="${MAIN_PATHS[$i]}"
@@ -614,8 +614,8 @@ clean_paths() {
 }
 
 clean_preferences_domain() {
-    # Сбрасываем кэш cfprefsd и на всякий случай удаляем plist ещё раз.
-    # HERMES_CLEANUP_NO_PREFS=1 не даёт тестам трогать настоящий cfprefsd.
+    # Reset the cfprefsd cache and remove the plist once more just in case.
+    # HERMES_CLEANUP_NO_PREFS=1 keeps tests away from the real cfprefsd.
     if [ "${HERMES_CLEANUP_NO_PREFS:-0}" != "1" ]; then
         defaults delete com.nousresearch.hermes >/dev/null 2>&1 || true
     fi
@@ -627,7 +627,7 @@ clean_rc_files() {
     local files=()
     [ ${#RC_HITS[@]} -gt 0 ] || return 0
 
-    printf '\n%sЧищу shell-конфиги...%s\n' "$BOLD" "$NC"
+    printf '\n%sCleaning shell configs...%s\n' "$BOLD" "$NC"
     stamp="$(date +%Y%m%d-%H%M%S)"
     backup_dir="$TMP_ROOT/.hermes-cleanup-backup-$stamp"
     mkdir -p "$backup_dir" 2>/dev/null || backup_dir=""
@@ -642,7 +642,7 @@ clean_rc_files() {
     for file in "${files[@]}"; do
         [ -f "$file" ] || continue
         if [ -L "$file" ]; then
-            printf '  ⚠ %s — символическая ссылка; отредактируйте вручную\n' "$(display_path "$file")" >&2
+            printf '  ⚠ %s is a symlink; edit it manually\n' "$(display_path "$file")" >&2
             continue
         fi
         if [ -n "$backup_dir" ]; then
@@ -650,7 +650,7 @@ clean_rc_files() {
         fi
 
         tmp="$(mktemp "${file}.hermes-cleanup.XXXXXX" 2>/dev/null)" || {
-            printf '  ⚠ не удалось создать временный файл для %s\n' "$(display_path "$file")" >&2
+            printf '  ⚠ could not create a temporary file for %s\n' "$(display_path "$file")" >&2
             continue
         }
 
@@ -668,7 +668,7 @@ clean_rc_files() {
 
         if cmp -s "$file" "$tmp"; then
             rm -f "$tmp"
-            printf '  • %s: нечего менять\n' "$(display_path "$file")"
+            printf '  • %s: nothing to change\n' "$(display_path "$file")"
             continue
         fi
 
@@ -681,7 +681,7 @@ clean_rc_files() {
                 printf '  ✓ %s\n' "$(display_path "$file")"
             fi
         else
-            printf '  ⚠ не удалось записать %s\n' "$(display_path "$file")" >&2
+            printf '  ⚠ could not write %s\n' "$(display_path "$file")" >&2
             rm -f "$tmp"
         fi
     done
@@ -691,7 +691,7 @@ clean_optional() {
     local path i
     [ "$AGGRESSIVE" -eq 1 ] || return 0
     [ ${#OPT_PATHS[@]} -gt 0 ] || return 0
-    printf '\n%sУдаляю необязательные остатки...%s\n' "$BOLD" "$NC"
+    printf '\n%sRemoving optional leftovers...%s\n' "$BOLD" "$NC"
     i=0
     while [ "$i" -lt ${#OPT_PATHS[@]} ]; do
         path="${OPT_PATHS[$i]}"
@@ -705,7 +705,7 @@ clean_optional() {
 print_system_manual() {
     local path
     [ ${#SYSTEM_PATHS[@]} -gt 0 ] || return 0
-    printf '\n%sСистемные остатки не удаляю автоматически. Удалите вручную:%s\n' "$BOLD" "$NC"
+    printf '\n%sSystem-level leftovers are not removed automatically. Remove them manually:%s\n' "$BOLD" "$NC"
     for path in "${SYSTEM_PATHS[@]}"; do
         printf '  sudo rm -rf -- %q\n' "$path"
     done
@@ -714,7 +714,7 @@ print_system_manual() {
 print_keychain_manual() {
     local service
     [ ${#KEYCHAIN_HITS[@]} -gt 0 ] || return 0
-    printf '\n%sKeychain не трогаю автоматически. Удалите вручную:%s\n' "$BOLD" "$NC"
+    printf '\n%sKeychain entries are not removed automatically. Remove them manually:%s\n' "$BOLD" "$NC"
     for service in "${KEYCHAIN_HITS[@]}"; do
         printf '  security delete-generic-password -s %q\n' "$service"
     done
@@ -724,9 +724,9 @@ main() {
     local main_count opt_count answer
 
     printf '\n%s☤ Hermes Agent cleanup%s\n' "$BOLD$CYAN" "$NC"
-    printf '%sПоиск остатков Nous Research Hermes Agent на macOS%s\n' "$DIM" "$NC"
-    [ "$DEEP" -eq 1 ] && printf '%sРежим: глубокий поиск (результаты только показываются)%s\n' "$DIM" "$NC"
-    printf '\n%sСканирую систему...%s\n' "$DIM" "$NC"
+    printf '%sScanning for Nous Research Hermes Agent leftovers on macOS%s\n' "$DIM" "$NC"
+    [ "$DEEP" -eq 1 ] && printf '%sMode: deep scan (results are shown only)%s\n' "$DIM" "$NC"
+    printf '\n%sScanning the system...%s\n' "$DIM" "$NC"
 
     scan_all
     print_findings
@@ -735,40 +735,40 @@ main() {
     opt_count=${#OPT_PATHS[@]}
 
     if [ "$main_count" -eq 0 ] && [ "$opt_count" -eq 0 ]; then
-        printf '\n%sОстатков Hermes не найдено.%s\n' "$GREEN" "$NC"
+        printf '\n%sNo Hermes leftovers found.%s\n' "$GREEN" "$NC"
         exit 0
     fi
 
     if [ "$main_count" -eq 0 ] && [ "$AGGRESSIVE" -eq 0 ]; then
-        printf '\n%sОсновных остатков нет.%s Необязательные не удаляю без --aggressive.\n' "$GREEN" "$NC"
+        printf '\n%sNo main leftovers.%s Optional leftovers are not removed without --aggressive.\n' "$GREEN" "$NC"
         if [ "$DRY_RUN" -eq 1 ]; then
-            printf '%sРежим проверки: ничего не изменено.%s\n' "$YELLOW" "$NC"
+            printf '%sDry run: nothing changed.%s\n' "$YELLOW" "$NC"
         fi
         exit 0
     fi
 
     if [ "$DRY_RUN" -eq 1 ]; then
-        printf '\n%sРежим проверки: ничего не изменено.%s\n' "$YELLOW" "$NC"
+        printf '\n%sDry run: nothing changed.%s\n' "$YELLOW" "$NC"
         exit 0
     fi
 
     if [ "$ASSUME_YES" -eq 0 ]; then
         if [ ! -t 0 ]; then
-            printf '\nНет интерактивного терминала. Используйте --yes для удаления без подтверждения.\n' >&2
+            printf '\nNo interactive terminal. Use --yes to delete without confirmation.\n' >&2
             exit 1
         fi
         if [ "$main_count" -eq 0 ]; then
-            printf '\n%sУдалить необязательные остатки?%s [y/N] ' "$BOLD" "$NC"
+            printf '\n%sDelete optional leftovers?%s [y/N] ' "$BOLD" "$NC"
         elif [ "$AGGRESSIVE" -eq 1 ]; then
-            printf '\n%sУдалить основные и необязательные остатки?%s [y/N] ' "$BOLD" "$NC"
+            printf '\n%sDelete main and optional leftovers?%s [y/N] ' "$BOLD" "$NC"
         else
-            printf '\n%sУдалить основные остатки?%s [y/N] ' "$BOLD" "$NC"
+            printf '\n%sDelete main leftovers?%s [y/N] ' "$BOLD" "$NC"
         fi
         read -r answer || answer=""
         case "$answer" in
-            y|Y|yes|YES|Yes|д|Д|да|ДА|Да) ;;
+            y|Y|yes|YES|Yes) ;;
             *)
-                printf 'Отменено, ничего не изменено.\n'
+                printf 'Cancelled; nothing changed.\n'
                 exit 0
                 ;;
         esac
@@ -784,15 +784,15 @@ main() {
     print_keychain_manual
 
     if [ "$opt_count" -gt 0 ] && [ "$AGGRESSIVE" -eq 0 ]; then
-        printf '\nНеобязательные остатки не тронуты. Для них: %s --aggressive\n' "$(basename "$0")"
+        printf '\nOptional leftovers were left untouched. Use: %s --aggressive\n' "$(basename "$0")"
     fi
 
     if [ "$main_count" -gt 0 ]; then
-        printf '\n%sГотово.%s Основные остатки очищены.\n' "$GREEN" "$NC"
+        printf '\n%sDone.%s Main leftovers cleaned.\n' "$GREEN" "$NC"
     else
-        printf '\n%sГотово.%s Необязательные остатки очищены.\n' "$GREEN" "$NC"
+        printf '\n%sDone.%s Optional leftovers cleaned.\n' "$GREEN" "$NC"
     fi
-    printf 'Для повторной проверки: %s --dry-run\n' "$(basename "$0")"
+    printf 'To re-check: %s --dry-run\n' "$(basename "$0")"
 }
 
 main

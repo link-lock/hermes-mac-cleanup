@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 #
-# Автотесты hermes-cleanup.sh.
-# Запуск: bash tests/run-tests.sh
+# Tests for hermes-cleanup.sh.
+# Run: bash tests/run-tests.sh
 #
-# Тесты используют временный HOME/TMPDIR и отключают системные проверки,
-# поэтому не трогают реальные процессы, launchd, /Library и cfprefsd.
+# The tests use a temporary HOME/TMPDIR and disable system scans, so they
+# never touch real processes, launchd, /Library, or cfprefsd.
 
 set -o pipefail
 
@@ -52,14 +52,14 @@ assert_contains() {
         pass "$3"
     else
         fail "$3"
-        printf '       нет строки: %s\n' "$2"
+        printf '       missing line: %s\n' "$2"
     fi
 }
 
 assert_not_contains() {
     if [ -f "$1" ] && grep -Fq -- "$2" "$1"; then
         fail "$3"
-        printf '       найдена строка: %s\n' "$2"
+        printf '       found line: %s\n' "$2"
     else
         pass "$3"
     fi
@@ -122,16 +122,16 @@ teardown() {
 }
 
 test_syntax() {
-    printf '\n[1] Синтаксис и права\n'
+    printf '\n[1] Syntax and permissions\n'
     if /bin/bash -n "$SCRIPT" 2>/dev/null; then
         pass "bash -n"
     else
         fail "bash -n"
     fi
     if [ -x "$SCRIPT" ]; then
-        pass "скрипт исполняемый"
+        pass "script is executable"
     else
-        fail "скрипт не исполняемый"
+        fail "script is not executable"
     fi
 }
 
@@ -140,66 +140,66 @@ test_help() {
     setup_empty
     run_script help --help
     if [ "$RC" -eq 0 ]; then
-        pass "--help завершился с кодом 0"
+        pass "--help exited with code 0"
     else
-        fail "--help завершился с кодом $RC"
+        fail "--help exited with code $RC"
     fi
-    assert_contains "$ROOT/help.out" "--aggressive" "--help упоминает --aggressive"
-    assert_contains "$ROOT/help.out" "--dry-run" "--help упоминает --dry-run"
+    assert_contains "$ROOT/help.out" "--aggressive" "--help mentions --aggressive"
+    assert_contains "$ROOT/help.out" "--dry-run" "--help mentions --dry-run"
     teardown
 }
 
 test_dry_run_then_clean() {
-    printf '\n[3] Dry-run не меняет файлы, затем реальная очистка\n'
+    printf '\n[3] Dry-run leaves files intact, then real cleanup\n'
     setup_fake
 
     run_script dry --dry-run
     if [ "$RC" -eq 0 ]; then
-        pass "dry-run завершился с кодом 0"
+        pass "dry-run exited with code 0"
     else
-        fail "dry-run завершился с кодом $RC"
+        fail "dry-run exited with code $RC"
     fi
-    assert_contains "$ROOT/dry.out" "~/.hermes" "dry-run показывает ~/.hermes"
-    assert_contains "$ROOT/dry.out" ".zshrc:2" "dry-run показывает .zshrc:2"
-    assert_contains "$ROOT/dry.out" ".zprofile:6" "dry-run показывает .zprofile:6"
-    assert_contains "$ROOT/dry.out" "Похоже, Hermes ещё установлен" "dry-run предупреждает о рабочей установке"
-    assert_exists "$FAKE_HOME/.hermes" "dry-run не удалил ~/.hermes"
-    assert_exists "$FAKE_HOME/.zshrc" "dry-run не удалил .zshrc"
+    assert_contains "$ROOT/dry.out" "~/.hermes" "dry-run shows ~/.hermes"
+    assert_contains "$ROOT/dry.out" ".zshrc:2" "dry-run shows .zshrc:2"
+    assert_contains "$ROOT/dry.out" ".zprofile:6" "dry-run shows .zprofile:6"
+    assert_contains "$ROOT/dry.out" "Looks like Hermes is still installed" "dry-run warns about a working installation"
+    assert_exists "$FAKE_HOME/.hermes" "dry-run did not remove ~/.hermes"
+    assert_exists "$FAKE_HOME/.zshrc" "dry-run did not remove .zshrc"
 
     run_script clean --yes
     if [ "$RC" -eq 0 ]; then
-        pass "очистка завершилась с кодом 0"
+        pass "cleanup exited with code 0"
     else
-        fail "очистка завершилась с кодом $RC"
+        fail "cleanup exited with code $RC"
     fi
-    assert_not_exists "$FAKE_HOME/.hermes" "удалён ~/.hermes"
-    assert_not_exists "$FAKE_HOME/.local/state/hermes" "удалён ~/.local/state/hermes"
-    assert_not_exists "$FAKE_HOME/.local/bin/hermes" "удалена обёртка hermes"
-    assert_not_exists "$FAKE_HOME/Library/Preferences/com.nousresearch.hermes.plist" "удалён prefs plist"
-    assert_not_exists "$FAKE_HOME/Library/Caches/com.nousresearch.hermes" "удалён Library/Caches"
-    assert_not_exists "$FAKE_TMP/hermes-dm-501" "удалён временный каталог hermes-dm"
-    assert_not_exists "$FAKE_TMP/com.nousresearch.hermes.setup" "удалён временный каталог setup"
+    assert_not_exists "$FAKE_HOME/.hermes" "removed ~/.hermes"
+    assert_not_exists "$FAKE_HOME/.local/state/hermes" "removed ~/.local/state/hermes"
+    assert_not_exists "$FAKE_HOME/.local/bin/hermes" "removed the hermes wrapper"
+    assert_not_exists "$FAKE_HOME/Library/Preferences/com.nousresearch.hermes.plist" "removed the prefs plist"
+    assert_not_exists "$FAKE_HOME/Library/Caches/com.nousresearch.hermes" "removed Library/Caches entry"
+    assert_not_exists "$FAKE_TMP/hermes-dm-501" "removed the hermes-dm temp directory"
+    assert_not_exists "$FAKE_TMP/com.nousresearch.hermes.setup" "removed the setup temp directory"
 
     if grep -q '\.local/bin' "$FAKE_HOME/.zshrc" "$FAKE_HOME/.zprofile" 2>/dev/null; then
-        fail "PATH-строки Hermes остались в rc-файлах"
+        fail "Hermes PATH lines remain in shell configs"
     else
-        pass "PATH-строки Hermes удалены из rc-файлов"
+        pass "removed Hermes PATH lines from shell configs"
     fi
-    assert_contains "$FAKE_HOME/.zprofile" "Added by Toolbox" "чужие строки в .zprofile сохранены"
+    assert_contains "$FAKE_HOME/.zprofile" "Added by Toolbox" "kept unrelated lines in .zprofile"
 
     if ls -d "$FAKE_TMP"/.hermes-cleanup-backup-* >/dev/null 2>&1; then
-        pass "создан backup shell-конфигов"
+        pass "created a shell config backup"
     else
-        fail "backup shell-конфигов не создан"
+        fail "shell config backup was not created"
     fi
 
     run_script after --dry-run
-    assert_contains "$ROOT/after.out" "Основных остатков нет" "повторный dry-run: основных остатков нет"
+    assert_contains "$ROOT/after.out" "No main leftovers" "second dry-run: no main leftovers"
     teardown
 }
 
 test_optional() {
-    printf '\n[4] Необязательные остатки и --aggressive\n'
+    printf '\n[4] Optional leftovers and --aggressive\n'
     setup_empty
     mkdir -p "$FAKE_HOME/.cache/uv" "$FAKE_HOME/.local/bin"
     printf 'cache\n' > "$FAKE_HOME/.cache/uv/file"
@@ -207,41 +207,41 @@ test_optional() {
 
     run_script no_aggr --yes
     if [ "$RC" -eq 0 ]; then
-        pass "--yes без --aggressive завершился с кодом 0"
+        pass "--yes without --aggressive exited with code 0"
     else
-        fail "--yes без --aggressive завершился с кодом $RC"
+        fail "--yes without --aggressive exited with code $RC"
     fi
-    assert_contains "$ROOT/no_aggr.out" "Основных остатков нет" "сообщает об отсутствии основных остатков"
-    assert_exists "$FAKE_HOME/.cache/uv" "~/.cache/uv не удалён без --aggressive"
-    assert_exists "$FAKE_TMP/uv-test.lock" "uv-lock не удалён без --aggressive"
+    assert_contains "$ROOT/no_aggr.out" "No main leftovers" "reports that there are no main leftovers"
+    assert_exists "$FAKE_HOME/.cache/uv" "kept ~/.cache/uv without --aggressive"
+    assert_exists "$FAKE_TMP/uv-test.lock" "kept the uv lock file without --aggressive"
 
     run_script aggr --aggressive --yes
     if [ "$RC" -eq 0 ]; then
-        pass "--aggressive --yes завершился с кодом 0"
+        pass "--aggressive --yes exited with code 0"
     else
-        fail "--aggressive --yes завершился с кодом $RC"
+        fail "--aggressive --yes exited with code $RC"
     fi
-    assert_not_exists "$FAKE_HOME/.cache/uv" "удалён ~/.cache/uv"
-    assert_not_exists "$FAKE_HOME/.local/bin" "удалён пустой ~/.local/bin"
-    assert_not_exists "$FAKE_TMP/uv-test.lock" "удалён uv-lock"
+    assert_not_exists "$FAKE_HOME/.cache/uv" "removed ~/.cache/uv"
+    assert_not_exists "$FAKE_HOME/.local/bin" "removed the empty ~/.local/bin"
+    assert_not_exists "$FAKE_TMP/uv-test.lock" "removed the uv lock file"
     teardown
 }
 
 test_deep() {
-    printf '\n[5] --deep только показывает, но не удаляет\n'
+    printf '\n[5] --deep only reports, does not delete\n'
     setup_fake
     mkdir -p "$FAKE_HOME/notes"
     printf 'note\n' > "$FAKE_HOME/notes/hermes-note.txt"
 
     run_script deep --dry-run --deep
-    assert_contains "$ROOT/deep.out" "DEEP" "--deep выводит секцию DEEP"
-    assert_contains "$ROOT/deep.out" "hermes-note.txt" "--deep находит вложенный файл"
-    assert_exists "$FAKE_HOME/notes/hermes-note.txt" "--deep не удаляет найденное"
+    assert_contains "$ROOT/deep.out" "DEEP" "--deep prints a DEEP section"
+    assert_contains "$ROOT/deep.out" "hermes-note.txt" "--deep finds a nested file"
+    assert_exists "$FAKE_HOME/notes/hermes-note.txt" "--deep does not delete what it finds"
     teardown
 }
 
 test_symlink_rc() {
-    printf '\n[6] Симлинк в rc-файле не ломается\n'
+    printf '\n[6] A symlinked shell config is not broken\n'
     setup_fake
     rm -f "$FAKE_HOME/.zshrc"
     printf '\n# Hermes Agent command\ncase ":$PATH:" in *":$HOME/.local/bin:"*) ;; *) export PATH="$HOME/.local/bin:$PATH" ;; esac\n' \
@@ -249,30 +249,30 @@ test_symlink_rc() {
     ln -s ".zshrc.real" "$FAKE_HOME/.zshrc"
 
     run_script symlink --yes
-    assert_contains "$ROOT/symlink.out" "символическая ссылка" "предупреждает о симлинке"
+    assert_contains "$ROOT/symlink.out" "is a symlink" "warns about the symlink"
     if [ -L "$FAKE_HOME/.zshrc" ]; then
-        pass "симлинк .zshrc сохранён"
+        pass "kept the .zshrc symlink"
     else
-        fail "симлинк .zshrc заменён обычным файлом"
+        fail "replaced the .zshrc symlink with a regular file"
     fi
-    assert_contains "$FAKE_HOME/.zshrc.real" "Hermes Agent command" "цель симлинка не изменена"
+    assert_contains "$FAKE_HOME/.zshrc.real" "Hermes Agent command" "did not change the symlink target"
     teardown
 }
 
 test_empty_home() {
-    printf '\n[7] Пустой HOME: ничего не найдено\n'
+    printf '\n[7] Empty HOME: nothing found\n'
     setup_empty
     run_script empty --dry-run
     if [ "$RC" -eq 0 ]; then
-        pass "пустой dry-run завершился с кодом 0"
+        pass "empty dry-run exited with code 0"
     else
-        fail "пустой dry-run завершился с кодом $RC"
+        fail "empty dry-run exited with code $RC"
     fi
-    assert_contains "$ROOT/empty.out" "Остатков Hermes не найдено" "сообщает, что остатков нет"
+    assert_contains "$ROOT/empty.out" "No Hermes leftovers found" "reports that no leftovers were found"
     teardown
 }
 
-printf 'Тесты hermes-cleanup.sh\n'
+printf 'Tests for hermes-cleanup.sh\n'
 test_syntax
 test_help
 test_dry_run_then_clean
@@ -281,5 +281,5 @@ test_deep
 test_symlink_rc
 test_empty_home
 
-printf '\nИтог: %d passed, %d failed\n' "$PASS" "$FAIL"
+printf '\nResult: %d passed, %d failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

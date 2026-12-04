@@ -53,10 +53,10 @@ If the output looks right:
 The script prints the found paths and asks:
 
 ```
-Удалить основные остатки? [y/N]
+Delete main leftovers? [y/N]
 ```
 
-Nothing is changed unless you answer `y` or `yes` (or `д`/`да`).
+Nothing is changed unless you answer `y` or `yes`.
 
 ### Options
 
